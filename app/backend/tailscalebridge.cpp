@@ -49,9 +49,6 @@ bool TailscaleBridge::ensureStarted(const QString& peer, uint16_t httpPort)
     stop();
 
     QString exe = QCoreApplication::applicationDirPath() + "/tsbridge.exe";
-#ifndef Q_OS_WIN
-    exe = QCoreApplication::applicationDirPath() + "/tsbridge";
-#endif
     QString stateDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/tailscale";
     QDir().mkpath(stateDir);
 

@@ -7,9 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#if defined(Q_OS_WIN)
 #include <qt_windows.h>
-#endif
 
 static bool inRange(int value, int min, int max)
 {

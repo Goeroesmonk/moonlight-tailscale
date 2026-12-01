@@ -27,11 +27,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifdef Q_OS_UNIX
-#include <errno.h>
-#include <sys/socket.h>
-#include <signal.h>
-#endif
 
 // Don't let SDL hook our main function, since Qt is already
 // doing the same thing. This needs to be before any headers
@@ -39,19 +34,13 @@
 #define SDL_MAIN_HANDLED
 #include "SDL_compat.h"
 
-#ifdef HAVE_FFMPEG
 #include "streaming/video/ffmpeg.h"
-#endif
 
-#if defined(Q_OS_WIN32)
 #include "antihookingprotection.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <dxgi1_6.h>
-#elif defined(Q_OS_LINUX)
-#include <openssl/ssl.h>
-#endif
 
 #include "cli/listapps.h"
 #include "cli/quitstream.h"
@@ -69,17 +58,10 @@
 #include "settings/streamingpreferences.h"
 #include "gui/sdlgamepadkeynavigation.h"
 
-#if defined(Q_OS_WIN32)
 #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
 
 // Log to file or console dynamically for Windows builds
 #define LOG_TO_FILE
-#elif !defined(QT_DEBUG) && defined(Q_OS_DARWIN)
-// Log to file for release Mac builds
-#define LOG_TO_FILE
-#else
-// Log to console for debug Mac builds
-#endif
 
 // StreamUtils::setAsyncLogging() exposes control of this to the Session
 // class to enable async logging once the stream has started.
@@ -101,9 +83,6 @@ static QAtomicInteger<uint64_t> s_LogBytesWritten = 0;
 static QFile* s_LoggerFile;
 #endif
 
-#ifdef HAVE_DRM_MASTER_HOOKS
-extern "C" bool g_DisableDrmHooks;
-#endif
 
 class LoggerTask : public QRunnable
 {
@@ -250,7 +229,6 @@ void qtLogToDiskHandler(QtMsgType type, const QMessageLogContext&, const QString
     logToLoggerStream(txt);
 }
 
-#ifdef HAVE_FFMPEG
 
 void ffmpegLogToDiskHandler(void* ptr, int level, const char* fmt, va_list vl)
 {
@@ -282,9 +260,7 @@ void ffmpegLogToDiskHandler(void* ptr, int level, const char* fmt, va_list vl)
     }
 }
 
-#endif
 
-#ifdef Q_OS_WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <DbgHelp.h>
@@ -343,98 +319,7 @@ LONG WINAPI UnhandledExceptionHandler(struct _EXCEPTION_POINTERS *ExceptionInfo)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-#endif
 
-#ifdef Q_OS_UNIX
-
-static int signalFds[2];
-
-void handleSignal(int sig)
-{
-    send(signalFds[0], &sig, sizeof(sig), 0);
-}
-
-int SDLCALL signalHandlerThread(void* data)
-{
-    Q_UNUSED(data);
-
-    Session* lastSession = nullptr;
-    bool requestedQuit = false;
-
-    int sig;
-    while (recv(signalFds[1], &sig, sizeof(sig), MSG_WAITALL) == sizeof(sig)) {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Received signal: %d", sig);
-
-        Session* session;
-        switch (sig) {
-        case SIGINT:
-        case SIGTERM:
-            // Check if we have an active streaming session
-            session = Session::get();
-            if (session != nullptr) {
-                // Exit immediately if we haven't changed state since last attempt
-                if (session == lastSession || requestedQuit) {
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Exiting immediately on second signal");
-                    _Exit(1);
-                }
-
-                if (sig == SIGTERM) {
-                    // If this is a SIGTERM, set the flag to quit
-                    session->setShouldExit();
-                    requestedQuit = true;
-                }
-
-                // Stop the streaming session
-                session->interrupt();
-                lastSession = session;
-            }
-            else {
-                // Exit immediately if we haven't changed state since last attempt
-                if (requestedQuit) {
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Exiting immediately on second signal");
-                    _Exit(1);
-                }
-
-                // If we're not streaming, we'll close the whole app on the main thread
-                if (QCoreApplication* app = QCoreApplication::instance()) {
-                    QMetaObject::invokeMethod(app, []() {
-                        QCoreApplication::quit();
-                    }, Qt::QueuedConnection);
-                }
-                requestedQuit = true;
-            }
-            break;
-
-        default:
-            Q_UNREACHABLE();
-        }
-    }
-
-    return 0;
-}
-
-void configureSignalHandlers()
-{
-    if (socketpair(AF_UNIX, SOCK_STREAM, 0, signalFds) == -1) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "socketpair() failed: %d",
-                     errno);
-        return;
-    }
-
-    // Create a thread to handle our signals safely outside of signal context
-    SDL_Thread* thread = SDL_CreateThread(signalHandlerThread, "Signal Handler", nullptr);
-    SDL_DetachThread(thread);
-
-    struct sigaction sa = {};
-    sa.sa_handler = handleSignal;
-    sa.sa_flags = SA_RESTART;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, nullptr);
-    sigaction(SIGTERM, &sa, nullptr);
-}
-
-#endif
 
 int main(int argc, char *argv[])
 {
@@ -468,19 +353,15 @@ int main(int argc, char *argv[])
         qputenv("QML_DISK_CACHE_PATH", Path::getQmlCacheDir().toUtf8());
     }
 
-#ifdef Q_OS_WIN32
     // Grab the original std handles before we potentially redirect them later
     HANDLE oldConOut = GetStdHandle(STD_OUTPUT_HANDLE);
     HANDLE oldConErr = GetStdHandle(STD_ERROR_HANDLE);
-#endif
 
 #ifdef LOG_TO_FILE
     QDir tempDir(Path::getLogDir());
 
-#ifdef Q_OS_WIN32
     // Only log to a file if the user didn't redirect stderr somewhere else
     if (IS_UNSPECIFIED_HANDLE(oldConErr))
-#endif
     {
         s_LoggerFile = new QFile(tempDir.filePath(QString("Moonlight-%1.log").arg(QDateTime::currentSecsSinceEpoch())));
 
@@ -513,14 +394,10 @@ int main(int argc, char *argv[])
     SDL_LogSetOutputFunction(sdlLogToDiskHandler, nullptr);
 #endif
     qInstallMessageHandler(qtLogToDiskHandler);
-#ifdef HAVE_FFMPEG
     av_log_set_callback(ffmpegLogToDiskHandler);
-#endif
 
-#ifdef Q_OS_WIN32
     // Create a crash dump when we crash on Windows
     SetUnhandledExceptionFilter(UnhandledExceptionHandler);
-#endif
 
 #ifdef LOG_TO_FILE
     // Prune the oldest existing logs if there are more than 10
@@ -531,16 +408,9 @@ int main(int argc, char *argv[])
     }
 #endif
 
-#if defined(Q_OS_WIN32)
     // Force AntiHooking.dll to be statically imported and loaded
     // by ntdll on Win32 platforms by calling a dummy function.
     AntiHookingDummyImport();
-#elif defined(APP_IMAGE)
-    // Force libssl.so to be directly linked to our binary, so
-    // linuxdeployqt can find it and include it in our AppImage.
-    // QtNetwork will pull it in via dlopen().
-    SSL_free(nullptr);
-#endif
 
     // We keep this at function scope to ensure it stays around while we're running,
     // because the Qt QPA will need to read it. Since the temporary file is only
@@ -564,7 +434,6 @@ int main(int argc, char *argv[])
 #endif
     }
     else {
-#ifndef STEAM_LINK
         if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
             qInfo() << "Unable to detect Wayland or X11, so EGLFS will be used by default. Set QT_QPA_PLATFORM to override this.";
             qputenv("QT_QPA_PLATFORM", "eglfs");
@@ -598,7 +467,6 @@ int main(int argc, char *argv[])
         // even have working OpenGL implementations, so GLES is the only option.
         // See https://github.com/moonlight-stream/moonlight-qt/issues/868
         SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2");
-#endif
     }
 
     bool forceGles;
@@ -623,7 +491,6 @@ int main(int argc, char *argv[])
     SDL_SetHint(SDL_HINT_VIDEO_X11_FORCE_EGL, "1");
     qputenv("QT_XCB_GL_INTEGRATION", "xcb_egl");
 
-#ifdef Q_OS_WIN32
     // Let us see the true VBlank rather than DWM's approximation. We do this here
     // because this API must be called before the first swapchain (which Qt will
     // create when the window is displayed). This is supported on Win11 22H2+.
@@ -633,13 +500,7 @@ int main(int argc, char *argv[])
     if (fnDXGIDisableVBlankVirtualization) {
         fnDXGIDisableVBlankVirtualization();
     }
-#endif
 
-#ifdef Q_OS_MACOS
-    // This avoids using the default keychain for SSL, which may cause
-    // password prompts on macOS.
-    qputenv("QT_SSL_USE_TEMPORARY_KEYCHAIN", "1");
-#endif
 
 #if defined(Q_OS_WIN32) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     if (!qEnvironmentVariableIsSet("QT_OPENGL")) {
@@ -662,16 +523,6 @@ int main(int argc, char *argv[])
     qputenv("QSG_RENDER_LOOP", "basic");
 #endif
 
-#if defined(Q_OS_DARWIN) && defined(QT_DEBUG) && !defined(HAVE_LIBPLACEBO_VULKAN)
-    // Enable Metal valiation for debug builds without libplacebo
-    //
-    // The current MoltenVK driver as of Vulkan SDK 1.4.350 triggers Metal debug layer
-    // violations on frame and overlay uploads like:
-    // _validateReplaceRegion:252: failed assertion `Replace Region Validation
-    // bytesPerRow(4803) must be a multiple of MTLPixelFormatBGRA8Unorm pixel bytes(4).
-    qputenv("MTL_DEBUG_LAYER", "1");
-    qputenv("MTL_SHADER_VALIDATION", "1");
-#endif
 
     // We don't want system proxies to apply to us
     QNetworkProxyFactory::setUseSystemConfiguration(false);
@@ -703,7 +554,6 @@ int main(int argc, char *argv[])
         return -1;
     }
 
-#if defined(STEAM_LINK) || defined(Q_OS_WIN32)
     // Steam Link requires that we initialize video before creating our
     // QGuiApplication in order to configure the framebuffer correctly.
     //
@@ -716,7 +566,6 @@ int main(int argc, char *argv[])
                      SDL_GetError());
         return -1;
     }
-#endif
 
     // Use atexit() to ensure SDL_Quit() is called. This avoids
     // racing with object destruction where SDL may be used.
@@ -782,25 +631,8 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
 
-#ifdef Q_OS_DARWIN
-    // macOS defaults "Keyboard navigation" to text fields and lists only, which
-    // prevents Tab (and the gamepad navigation that synthesizes it) from moving
-    // focus between non-text controls on the settings page. Force Tab to reach
-    // all controls so keyboard and gamepad UI navigation work without requiring
-    // the user to enable a system accessibility setting. Other platforms already
-    // default to this behavior.
-    app.styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls);
-#endif
 
-#ifdef Q_OS_UNIX
-    // Register signal handlers to arbitrate between SDL and Qt.
-    // NB: This has to be done after the QGuiApplication is constructed to
-    // ensure Qt has already installed its VT signals before we override
-    // some of them with our own.
-    configureSignalHandlers();
-#endif
 
-#ifdef Q_OS_WIN32
     // If we don't have stdout or stderr handles (which will normally be the case
     // since we're a /SUBSYSTEM:WINDOWS app), attach to our parent console and use
     // that for stdout and stderr.
@@ -828,7 +660,6 @@ int main(int argc, char *argv[])
             }
         }
     }
-#endif
 
     GlobalCommandLineParser parser;
     GlobalCommandLineParser::ParseResult commandLineParserResult = parser.parse(app.arguments());
@@ -876,11 +707,6 @@ int main(int argc, char *argv[])
     // as SDL 3.4.4 with the atomic fixes).
     if ((sdl3VersionInt != 0 && sdl3VersionInt < SDL_VERSIONNUM(3, 4, 4)) ||
             (runtimeVersion.patch >= 50 && runtimeVersion.patch < 66)) {
-#if !defined(Q_OS_WIN32) && !defined(Q_OS_DARWIN)
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Setting SDL_KMSDRM_ATOMIC=0 for older sdl2-compat/SDL3 version");
-        SDL_SetHint("SDL_KMSDRM_ATOMIC", "0");
-#endif
     }
 
     // Apply the initial translation based on user preference
@@ -902,34 +728,14 @@ int main(int argc, char *argv[])
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Detected Wayland");
         qputenv("SDL_VIDEODRIVER", "wayland");
     }
-#ifndef STEAM_LINK
     // Force use of the KMSDRM backend for SDL when using Qt platform plugins
     // that directly draw to the display without a windowing system.
     else if (QGuiApplication::platformName() == "eglfs" || QGuiApplication::platformName() == "linuxfb") {
         qputenv("SDL_VIDEODRIVER", "kmsdrm");
     }
-#endif
 
-#ifdef HAVE_DRM_MASTER_HOOKS
-    // Only use the Qt-SDL DRM master interoperability hooks if Qt is using KMS
-    g_DisableDrmHooks = QGuiApplication::platformName() != "eglfs";
-#endif
 
-#ifdef STEAM_LINK
-    // Qt 5.9 from the Steam Link SDK is not able to load any fonts
-    // since the Steam Link doesn't include any of the ones it looks
-    // for. We know it has NotoSans so we will explicitly ask for that.
-    if (app.font().family().isEmpty()) {
-        qWarning() << "SL HACK: No default font - using NotoSans";
-
-        QFont fon("NotoSans");
-        app.setFont(fon);
-    }
-
-    // Move the mouse to the bottom right so it's invisible when using
-    // gamepad-only navigation.
-    QCursor().setPos(0xFFFF, 0xFFFF);
-#elif !SDL_VERSION_ATLEAST(2, 0, 11) && defined(Q_OS_LINUX) && (defined(__arm__) || defined(__aarch64__))
+#if !SDL_VERSION_ATLEAST(2, 0, 11) && defined(Q_OS_LINUX) && (defined(__arm__) || defined(__aarch64__))
     if (qgetenv("SDL_VIDEO_GL_DRIVER").isEmpty() && QGuiApplication::platformName() == "eglfs") {
         // Look for Raspberry Pi GLES libraries. SDL 2.0.10 and earlier needs some help finding
         // the correct libraries for the KMSDRM backend if not compiled with the RPI backend enabled.
@@ -942,11 +748,9 @@ int main(int argc, char *argv[])
     }
 #endif
 
-#ifndef Q_OS_DARWIN
     // Set the window icon except on macOS where we want to keep the
     // modified macOS 11 style rounded corner icon.
     app.setWindowIcon(QIcon(":/res/moonlight.svg"));
-#endif
 
     // This is necessary to show our icon correctly on Wayland
     app.setDesktopFileName("com.moonlight_stream.Moonlight");
@@ -1078,9 +882,7 @@ int main(int argc, char *argv[])
     SDL_LogSetOutputFunction(oldSdlLogFn, oldSdlLogUserdata);
 #endif
     qInstallMessageHandler(nullptr);
-#ifdef HAVE_FFMPEG
     av_log_set_callback(av_log_default_callback);
-#endif
 
     // We should not be in async logging mode anymore
     Q_ASSERT(g_AsyncLoggingEnabled == 0);
@@ -1088,12 +890,10 @@ int main(int argc, char *argv[])
     // Wait for pending log messages to be printed
     s_LoggerThread.waitForDone();
 
-#ifdef Q_OS_WIN32
     // Without an explicit flush, console redirection for the list command
     // doesn't work reliably (sometimes the target file contains no text).
     fflush(stderr);
     fflush(stdout);
-#endif
 
     return err;
 }

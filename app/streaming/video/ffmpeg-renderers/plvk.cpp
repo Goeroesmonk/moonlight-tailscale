@@ -24,12 +24,6 @@ extern "C" {
 #define VK_VIDEO_CODEC_OPERATION_DECODE_AV1_BIT_KHR ((VkVideoCodecOperationFlagBitsKHR)0x00000004)
 #endif
 
-#ifdef HAVE_DRM_MASTER_HOOKS
-extern "C" {
-void lockDrmMaster();
-void unlockDrmMaster();
-}
-#endif
 
 // Many operations like setting a display mode or creating a swapchain
 // may require the Vulkan implementation to have DRM master in a KMSDRM
@@ -39,15 +33,9 @@ void unlockDrmMaster();
 class DrmMasterLocker {
 public:
     DrmMasterLocker() {
-#ifdef HAVE_DRM_MASTER_HOOKS
-        lockDrmMaster();
-#endif
     }
 
     ~DrmMasterLocker() {
-#ifdef HAVE_DRM_MASTER_HOOKS
-        unlockDrmMaster();
-#endif
     }
 
     // Disallow copies and moves
@@ -74,10 +62,8 @@ static const char *k_OptionalDeviceExtensions[] = {
     VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
     VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME,
     VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME,
-#ifdef Q_OS_WIN32
     VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME,
     VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME,
-#endif
 
     /* Video encoding/decoding */
     VK_KHR_VIDEO_QUEUE_EXTENSION_NAME,
@@ -184,9 +170,6 @@ PlVkRenderer::~PlVkRenderer()
 
         pl_renderer_destroy(&m_Renderer);
         pl_swapchain_destroy(&m_Swapchain);
-#ifdef Q_OS_DARWIN
-        m_MetalTextureFactory.reset();
-#endif
         av_buffer_unref(&m_HwDeviceCtx);
         pl_vulkan_destroy(&m_Vulkan);
 
@@ -326,7 +309,6 @@ bool PlVkRenderer::tryInitializeDevice(VkPhysicalDevice device, VkPhysicalDevice
             return false;
         }
 
-#ifdef Q_OS_WIN32
         // Intel's Windows drivers seem to have interoperability issues as of FFmpeg 7.0.1
         // when using Vulkan Video decoding. Since they also expose HEVC REXT profiles using
         // D3D11VA, let's reject them here so we can select a different Vulkan device or
@@ -336,7 +318,6 @@ bool PlVkRenderer::tryInitializeDevice(VkPhysicalDevice device, VkPhysicalDevice
                         "Skipping Intel GPU for Vulkan Video due to broken drivers");
             return false;
         }
-#endif
     }
 
     if (!isSurfacePresentationSupportedByPhysicalDevice(device)) {
@@ -653,19 +634,6 @@ bool PlVkRenderer::initialize(PDECODER_PARAMETERS params)
         }
     }
 
-#ifdef Q_OS_DARWIN
-    m_MetalTextureFactory = std::make_unique<MetalVulkanTextureFactory>(m_Vulkan);
-
-    // Set an initial wide colorspace hint to ensure that MoltenVK sets wantsExtendedDynamicRangeContent
-    // before we request the first drawable. If we don't do this, our Metal layer ends up stuck in SDR
-    // mode even if we later change the colorspace to VK_COLOR_SPACE_HDR10_ST2084_EXT.
-    if (params->videoFormat & VIDEO_FORMAT_MASK_10BIT) {
-        pl_color_space wideColorspace = {};
-        wideColorspace.primaries = PL_COLOR_PRIM_BT_709;
-        wideColorspace.transfer = PL_COLOR_TRC_SCRGB;
-        pl_swapchain_colorspace_hint(m_Swapchain, &wideColorspace);
-    }
-#endif
 
     return true;
 }
@@ -719,14 +687,6 @@ bool PlVkRenderer::prepareDecoderContext(AVCodecContext *context, AVDictionary *
 
 bool PlVkRenderer::mapAvFrameToPlacebo(const AVFrame *frame, pl_frame* mappedFrame)
 {
-#ifdef Q_OS_DARWIN
-    if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
-        if (!m_MetalTextureFactory->mapVideoToolboxToPlacebo(frame, mappedFrame)) {
-            return false;
-        }
-    }
-    else
-#endif
     {
         pl_avframe_params mapParams = {};
         mapParams.frame = frame;
@@ -759,14 +719,7 @@ bool PlVkRenderer::mapAvFrameToPlacebo(const AVFrame *frame, pl_frame* mappedFra
 
 void PlVkRenderer::unmapAvFrameFromPlacebo(const AVFrame *frame, pl_frame* mappedFrame)
 {
-#ifdef Q_OS_DARWIN
-    if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
-        m_MetalTextureFactory->unmapVideoToolboxFromPlacebo(mappedFrame);
-    }
-    else
-#else
     Q_UNUSED(frame)
-#endif
     {
         pl_unmap_avframe(m_Vulkan->gpu, mappedFrame);
     }
@@ -948,16 +901,6 @@ void PlVkRenderer::waitToRender()
         return;
     }
 
-#ifndef Q_OS_WIN32
-    // With libplacebo's Vulkan backend, all swap_buffers does is wait for queued
-    // presents to finish. This happens to be exactly what we want to do here, since
-    // it lets us wait to select a queued frame for rendering until we know that we
-    // can present without blocking in renderFrame().
-    //
-    // NB: This seems to cause performance problems with the Windows display stack
-    // (particularly on Nvidia) so we will only do this for non-Windows platforms.
-    pl_swapchain_swap_buffers(m_Swapchain);
-#endif
 
     // Handle the swapchain being resized
     int vkDrawableW, vkDrawableH;
@@ -1035,15 +978,6 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
         m_LastColorspace = mappedFrame.color;
         SDL_assert(pl_color_space_equal(&mappedFrame.color, &m_LastColorspace));
 
-#ifdef Q_OS_DARWIN
-        // There is a gamma mismatch on macOS between what libplacebo thinks BT.709
-        // should use and what the Metal layer actually displays. Use sRGB for the
-        // swapchain when the incoming frames are BT.709 as a workaround.
-        if (pl_color_space_equal(&mappedFrame.color, &pl_color_space_bt709)) {
-            pl_swapchain_colorspace_hint(m_Swapchain, &pl_color_space_srgb);
-        }
-        else
-#endif
         {
             pl_swapchain_colorspace_hint(m_Swapchain, &mappedFrame.color);
         }
@@ -1176,11 +1110,9 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
     }
 #endif
 
-#ifdef Q_OS_WIN32
     // On Windows, we swap buffers here instead of waitToRender()
     // to avoid some performance problems on Nvidia GPUs.
     pl_swapchain_swap_buffers(m_Swapchain);
-#endif
 
 UnmapExit:
     // Delete any textures that need to be destroyed

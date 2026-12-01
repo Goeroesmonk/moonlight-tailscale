@@ -35,7 +35,6 @@ void SdlInputHandler::disableTouchFeedback()
     SDL_VERSION(&info.version);
     SDL_GetWindowWMInfo(m_Window, &info);
 
-#ifdef Q_OS_WIN32
     if (info.subsystem == SDL_SYSWM_WINDOWS) {
         constexpr FEEDBACK_TYPE feedbackTypes[] = {
             FEEDBACK_TOUCH_CONTACTVISUALIZATION,
@@ -56,7 +55,6 @@ void SdlInputHandler::disableTouchFeedback()
             SetWindowFeedbackSetting(info.info.win.window, ft, 0, sizeof(val), &val);
         }
     }
-#endif
 }
 
 void SdlInputHandler::handleAbsoluteFingerEvent(SDL_TouchFingerEvent* event)

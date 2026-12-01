@@ -9,10 +9,8 @@
 #include "streaming/session.h"
 #include "streaming/streamutils.h"
 
-#ifdef Q_OS_WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
-#endif
 
 class SystemPropertyQueryThread : public QThread
 {
@@ -54,15 +52,10 @@ SystemProperties::SystemProperties()
     isRunningXWayland = isRunningWayland && QGuiApplication::platformName() == "xcb";
     usesMaterial3Theme = QLibraryInfo::version() >= QVersionNumber(6, 5, 0);
 
-#ifdef Q_OS_DARWIN
-    isDarwin = true;
-#else
     isDarwin = false;
-#endif
 
     QString nativeArch = QSysInfo::currentCpuArchitecture();
 
-#ifdef Q_OS_WIN32
     {
         USHORT processArch, machineArch;
 
@@ -83,9 +76,6 @@ SystemProperties::SystemProperties()
 
         isWow64 = nativeArch != QSysInfo::buildCpuArchitecture();
     }
-#else
-    isWow64 = false;
-#endif
 
     if (nativeArch == "i386") {
         friendlyNativeArchName = "x86";

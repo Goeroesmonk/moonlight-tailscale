@@ -7,9 +7,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#ifdef Q_OS_DARWIN
-#include <ApplicationServices/ApplicationServices.h>
-#endif
 
 #ifdef Q_OS_WINDOWS
 #include <Windows.h>
@@ -18,65 +15,7 @@
 #endif
 #endif
 
-#ifdef Q_OS_UNIX
-#include <unistd.h>
-#include <fcntl.h>
 
-#include <SDL_syswm.h>
-#endif
-
-#ifdef Q_OS_LINUX
-#include <sys/auxv.h>
-
-#if defined(Q_PROCESSOR_ARM)
-
-#ifndef HWCAP2_AES
-#define HWCAP2_AES (1 << 0)
-#endif
-
-#elif defined(Q_PROCESSOR_RISCV)
-
-#if __has_include(<sys/hwprobe.h>)
-#include <sys/hwprobe.h>
-#else
-#include <unistd.h>
-
-#if __has_include(<asm/hwprobe.h>)
-#include <asm/hwprobe.h>
-#include <sys/syscall.h>
-#else
-struct riscv_hwprobe {
-    int64_t key;
-    uint64_t value;
-};
-#define RISCV_HWPROBE_KEY_IMA_EXT_0 4
-#endif
-
-#ifndef __NR_riscv_hwprobe
-#define __NR_riscv_hwprobe 258
-#endif
-
-// RISC-V Scalar AES [E]ncryption and [D]ecryption
-#ifndef RISCV_HWPROBE_EXT_ZKND
-#define RISCV_HWPROBE_EXT_ZKND (1 << 11)
-#define RISCV_HWPROBE_EXT_ZKNE (1 << 12)
-#endif
-
-// RISC-V Vector AES
-#ifndef RISCV_HWPROBE_EXT_ZVKNED
-#define RISCV_HWPROBE_EXT_ZVKNED (1 << 21)
-#endif
-
-static int __riscv_hwprobe(struct riscv_hwprobe *pairs, size_t pair_count,
-                           size_t cpu_count, unsigned long *cpus,
-                           unsigned int flags)
-{
-    return syscall(__NR_riscv_hwprobe, pairs, pair_count, cpu_count, cpus, flags);
-}
-
-#endif
-#endif
-#endif
 
 #if defined(Q_OS_FREEBSD) || defined(Q_OS_OPENBSD)
 #include <sys/auxv.h>
@@ -84,15 +23,8 @@ static int __riscv_hwprobe(struct riscv_hwprobe *pairs, size_t pair_count,
 
 Uint32 StreamUtils::getPlatformWindowFlags()
 {
-#if defined(HAVE_LIBPLACEBO_VULKAN)
     // We'll fall back to GL if Vulkan fails
     return SDL_WINDOW_VULKAN;
-#elif defined(Q_OS_DARWIN)
-    // Vulkan needs to supersede Metal, otherwise the Vulkan library won't be loaded
-    return SDL_WINDOW_METAL;
-#else
-    return 0;
-#endif
 }
 
 SDL_Window* StreamUtils::createTestWindow()
@@ -268,86 +200,6 @@ bool StreamUtils::hasFastAes()
 
 bool StreamUtils::getNativeDesktopMode(int displayIndex, SDL_DisplayMode* mode, SDL_Rect* safeArea)
 {
-#ifdef Q_OS_DARWIN
-#define MAX_DISPLAYS 16
-    CGDirectDisplayID displayIds[MAX_DISPLAYS];
-    uint32_t displayCount = 0;
-    CGGetActiveDisplayList(MAX_DISPLAYS, displayIds, &displayCount);
-    if (displayIndex < 0 || displayIndex >= (int)displayCount) {
-        return false;
-    }
-
-    SDL_zerop(mode);
-
-    // Retina displays have non-native resolutions both below and above (!) their
-    // native resolution, so it's impossible for us to figure out what's actually
-    // native on macOS using the SDL API alone. We'll talk to CoreGraphics to
-    // find the correct resolution and match it in our SDL list.
-    CFArrayRef modeList = CGDisplayCopyAllDisplayModes(displayIds[displayIndex], nullptr);
-    if (modeList == nullptr) {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
-                     "CGDisplayCopyAllDisplayModes() returned NULL for display %d",
-                     displayIndex);
-        return false;
-    }
-    CFIndex count = CFArrayGetCount(modeList);
-    for (CFIndex i = 0; i < count; i++) {
-        auto cgMode = (CGDisplayModeRef)(CFArrayGetValueAtIndex(modeList, i));
-        if ((CGDisplayModeGetIOFlags(cgMode) & kDisplayModeNativeFlag) != 0) {
-            mode->w = static_cast<int>(CGDisplayModeGetWidth(cgMode));
-            mode->h = static_cast<int>(CGDisplayModeGetHeight(cgMode));
-            break;
-        }
-    }
-
-    safeArea->x = 0;
-    safeArea->y = 0;
-    safeArea->w = mode->w;
-    safeArea->h = mode->h;
-
-#if TARGET_CPU_ARM64
-    // Now that we found the native full-screen mode, let's look for one that matches along
-    // the width but not the height and we'll assume that's the safe area full-screen mode.
-    //
-    // There doesn't appear to be a CG API or flag that will tell us that a given mode
-    // is a "safe area" mode, so we have to use our own (brittle) heuristics. :(
-    //
-    // To avoid potential false positives, let's avoid checking for external displays, since
-    // we might have scenarios like a 1920x1200 display with an alternate 1920x1080 mode
-    // which would falsely trigger our notch detection here.
-    if (CGDisplayIsBuiltin(displayIds[displayIndex])) {
-        for (CFIndex i = 0; i < count; i++) {
-            auto cgMode = (CGDisplayModeRef)(CFArrayGetValueAtIndex(modeList, i));
-            auto cgModeWidth = static_cast<int>(CGDisplayModeGetWidth(cgMode));
-            auto cgModeHeight = static_cast<int>(CGDisplayModeGetHeight(cgMode));
-
-            // If the modes differ by more than 100, we'll assume it's not a notch mode
-            if (mode->w == cgModeWidth && mode->h != cgModeHeight && mode->h <= cgModeHeight + 100) {
-                safeArea->w = cgModeWidth;
-                safeArea->h = cgModeHeight;
-            }
-        }
-    }
-#endif
-
-    CFRelease(modeList);
-
-    // Special case for probing for notched displays prior to video subsystem initialization
-    // in Session::initialize() for Darwin only!
-    if (SDL_WasInit(SDL_INIT_VIDEO)) {
-        // Now find the SDL mode that matches the CG native mode
-        for (int i = 0; i < SDL_GetNumDisplayModes(displayIndex); i++) {
-            SDL_DisplayMode thisMode;
-            if (SDL_GetDisplayMode(displayIndex, i, &thisMode) == 0) {
-                if (thisMode.w == mode->w && thisMode.h == mode->h &&
-                    thisMode.refresh_rate >= mode->refresh_rate) {
-                    *mode = thisMode;
-                    break;
-                }
-            }
-        }
-    }
-#else
     SDL_assert(SDL_WasInit(SDL_INIT_VIDEO));
 
     if (displayIndex < 0 || displayIndex >= SDL_GetNumVideoDisplays()) {
@@ -380,7 +232,6 @@ bool StreamUtils::getNativeDesktopMode(int displayIndex, SDL_DisplayMode* mode, 
     safeArea->y = 0;
     safeArea->w = mode->w;
     safeArea->h = mode->h;
-#endif
 
     return true;
 }
@@ -428,51 +279,7 @@ int StreamUtils::getDrmFdForWindow(SDL_Window* window, bool* mustClose)
 
 int StreamUtils::getDrmFd(bool preferRenderNode)
 {
-#ifdef Q_OS_UNIX
-    const char* userDevice = SDL_getenv("DRM_DEV");
-    if (userDevice != nullptr) {
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Opening user-specified DRM device: %s",
-                    userDevice);
-
-        return open(userDevice, O_RDWR | O_CLOEXEC);
-    }
-    else {
-        QDir driDir("/dev/dri");
-        int fd;
-
-        // We have to explicitly ask for devices to be returned
-        driDir.setFilter(QDir::Files | QDir::System);
-
-        if (preferRenderNode) {
-            // Try a render node first since we aren't using DRM for output in this codepath
-            for (QFileInfo& node : driDir.entryInfoList(QStringList("renderD*"))) {
-                QByteArray absolutePath = node.absoluteFilePath().toUtf8();
-                fd = open(absolutePath.constData(), O_RDWR | O_CLOEXEC);
-                if (fd >= 0) {
-                    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                                "Opened DRM render node: %s",
-                                absolutePath.constData());
-                    return fd;
-                }
-            }
-        }
-
-        // If that fails, try to use a primary node and hope for the best
-        for (QFileInfo& node : driDir.entryInfoList(QStringList("card*"))) {
-            QByteArray absolutePath = node.absoluteFilePath().toUtf8();
-            fd = open(absolutePath.constData(), O_RDWR | O_CLOEXEC);
-            if (fd >= 0) {
-                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                            "Opened DRM primary node: %s",
-                            absolutePath.constData());
-                return fd;
-            }
-        }
-    }
-#else
     Q_UNUSED(preferRenderNode);
-#endif
 
     return -1;
 }

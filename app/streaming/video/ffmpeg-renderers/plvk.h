@@ -2,40 +2,12 @@
 
 #include "renderer.h"
 
-#ifdef Q_OS_WIN32
 #define VK_USE_PLATFORM_WIN32_KHR
-#endif
 
 #include <libplacebo/log.h>
 #include <libplacebo/renderer.h>
 #include <libplacebo/vulkan.h>
 
-#ifdef Q_OS_DARWIN
-#include <memory>
-
-class MetalVulkanTextureFactory {
-public:
-    MetalVulkanTextureFactory(pl_vulkan vulkan);
-    ~MetalVulkanTextureFactory();
-
-    bool mapVideoToolboxToPlacebo(const AVFrame *frame, pl_frame* mappedFrame);
-    void unmapVideoToolboxFromPlacebo(pl_frame* mappedFrame);
-
-private:
-    pl_vulkan m_Vulkan;
-    /* CVMetalTextureCacheRef */ void* m_TextureCache = nullptr;
-};
-
-// Work around direct-to-display mode sometimes (but not always!) blocking us
-// from getting a new drawable while the current one is getting scanned out.
-#define PLVK_USE_DYNAMIC_SWAPCHAIN_DEPTH 1
-
-// MoltenVK will block for the next drawable when we render the next frame
-// rather than inside pl_swapchain_start_frame(), so we will force it to wait
-// by rendering some no-op work right after we get the new swapchain frame.
-#define PLVK_USE_EARLY_RENDER_TO_WAIT 1
-
-#endif
 
 class PlVkRenderer : public IFFmpegRenderer {
 public:
@@ -81,9 +53,6 @@ private:
     IFFmpegRenderer* m_Backend;
     AVHWDeviceType m_HwDeviceType;
 
-#ifdef Q_OS_DARWIN
-    std::unique_ptr<MetalVulkanTextureFactory> m_MetalTextureFactory;
-#endif
 
 #ifdef PLVK_USE_DYNAMIC_SWAPCHAIN_DEPTH
     int m_DelayedPresents = 0;

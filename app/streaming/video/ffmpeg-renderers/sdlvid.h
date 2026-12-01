@@ -3,9 +3,6 @@
 #include "renderer.h"
 #include "swframemapper.h"
 
-#ifdef HAVE_CUDA
-#include "cuda.h"
-#endif
 
 extern "C" {
 #include <libswscale/swscale.h>
@@ -44,8 +41,5 @@ private:
 
     SwFrameMapper m_SwFrameMapper;
 
-#ifdef HAVE_CUDA
-    CUDAGLInteropHelper* m_CudaGLHelper;
-#endif
 };
 

@@ -6,11 +6,7 @@
 
 #include <stdexcept>
 
-#ifdef Q_OS_WIN32
 #include <malloc.h>
-#else
-#include <alloca.h>
-#endif
 
 #include <openssl/bio.h>
 #include <openssl/rand.h>

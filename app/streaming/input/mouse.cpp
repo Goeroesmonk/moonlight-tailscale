@@ -205,11 +205,6 @@ void SdlInputHandler::handleMouseWheelEvent(SDL_MouseWheelEvent* event)
             event->preciseY = -event->preciseY;
         }
 
-#ifdef Q_OS_DARWIN
-        // HACK: Clamp the scroll values on macOS to prevent OS scroll acceleration
-        // from generating wild scroll deltas when scrolling quickly.
-        event->preciseY = SDL_clamp(event->preciseY, -1.0f, 1.0f);
-#endif
 
         LiSendHighResScrollEvent((short)(event->preciseY * 120)); // WHEEL_DELTA
     }
@@ -220,11 +215,6 @@ void SdlInputHandler::handleMouseWheelEvent(SDL_MouseWheelEvent* event)
             event->preciseX = -event->preciseX;
         }
 
-#ifdef Q_OS_DARWIN
-        // HACK: Clamp the scroll values on macOS to prevent OS scroll acceleration
-        // from generating wild scroll deltas when scrolling quickly.
-        event->preciseX = SDL_clamp(event->preciseX, -1.0f, 1.0f);
-#endif
 
         LiSendHighResHScrollEvent((short)(event->preciseX * 120)); // WHEEL_DELTA
     }
@@ -235,10 +225,6 @@ void SdlInputHandler::handleMouseWheelEvent(SDL_MouseWheelEvent* event)
             event->y = -event->y;
         }
 
-#ifdef Q_OS_DARWIN
-        // See comment above
-        event->y = SDL_clamp(event->y, -1, 1);
-#endif
 
         LiSendScrollEvent((signed char)event->y);
     }
@@ -249,10 +235,6 @@ void SdlInputHandler::handleMouseWheelEvent(SDL_MouseWheelEvent* event)
             event->x = -event->x;
         }
 
-#ifdef Q_OS_DARWIN
-        // See comment above
-        event->x = SDL_clamp(event->x, -1, 1);
-#endif
 
         LiSendHScrollEvent((signed char)event->x);
     }

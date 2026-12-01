@@ -286,20 +286,6 @@ void SdlGamepadKeyNavigation::updateTimerState()
 
 void SdlGamepadKeyNavigation::pumpGamepadEvents()
 {
-#if !defined(STEAM_LINK) && !defined(Q_OS_WIN32)
-    // We avoid using SDL_PumpEvents() when the video subsystem is initialized,
-    // because the SystemPropertyQueryThread might post a queued callback to
-    // shut down the video subsystem. If that runs inside SDL_PumpEvents(),
-    // it can cause a crash. This can happen with libdecor-gtk, which pumps
-    // the same Glib main loop that Qt uses for queued connections.
-    //
-    // NB: We exempt Steam Link and Windows because both platforms keep the
-    // video subsystem initialized all the time, so the race cannot happen.
-    if (SDL_WasInit(SDL_INIT_VIDEO)) {
-        SDL_JoystickUpdate();
-    }
-    else
-#endif
     {
         SDL_PumpEvents();
     }
