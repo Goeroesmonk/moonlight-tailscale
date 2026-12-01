@@ -12,6 +12,7 @@
 #include <QImageReader>
 #include <QtEndian>
 #include <QNetworkProxy>
+#include "tailscalebridge.h"
 #include <QTextStream>
 
 #include <stdexcept>
@@ -61,8 +62,9 @@ void NvHTTP::setAddress(NvAddress address)
 
     m_Address = address;
 
-    m_BaseUrlHttp.setHost(address.address());
-    m_BaseUrlHttps.setHost(address.address());
+    QString host = TailscaleBridge::instance()->mapAddress(address.address(), address.port());
+    m_BaseUrlHttp.setHost(host);
+    m_BaseUrlHttps.setHost(host);
 
     m_BaseUrlHttp.setPort(address.port());
 }

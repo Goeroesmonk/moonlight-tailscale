@@ -1,4 +1,5 @@
 #include "session.h"
+#include "backend/tailscalebridge.h"
 #include "settings/streamingpreferences.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
@@ -1671,7 +1672,7 @@ bool Session::startConnectionAsync()
         return false;
     }
 
-    QByteArray hostnameStr = m_Computer->activeAddress.address().toUtf8();
+    QByteArray hostnameStr = TailscaleBridge::instance()->mapAddress(m_Computer->activeAddress.address(), m_Computer->activeAddress.port()).toUtf8();
     QByteArray siAppVersion = m_Computer->appVersion.toUtf8();
 
     SERVER_INFORMATION hostInfo;
