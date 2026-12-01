@@ -8,3 +8,5 @@ libs/
 config.tests/*/.qmake.stash
 config.tests/*/Makefile
 tsbridge/tsbridge.exe
+dist/
+tsbridge.exe
