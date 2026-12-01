@@ -10,3 +10,10 @@ config.tests/*/Makefile
 tsbridge/tsbridge.exe
 dist/
 tsbridge.exe
+.qmake.stash
+Makefile*
+**/release/
+**/debug/
+*.rc
+!app/*.rc
+app/qml_qmlcache.qrc
