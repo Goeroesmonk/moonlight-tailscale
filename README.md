@@ -59,7 +59,3 @@ For an installer, use `scripts\build-arch.bat release` and `scripts\generate-bun
 
 ## Contribute
 1. Fork us
-2. Write code
-3. Send Pull Requests
-
-Check out our [website](https://moonlight-stream.org) for project links and information.
