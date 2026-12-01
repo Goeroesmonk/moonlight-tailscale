@@ -129,6 +129,8 @@ public:
     Q_PROPERTY(bool playAudioOnHost MEMBER playAudioOnHost NOTIFY playAudioOnHostChanged)
     Q_PROPERTY(bool multiController MEMBER multiController NOTIFY multiControllerChanged)
     Q_PROPERTY(bool enableMdns MEMBER enableMdns NOTIFY enableMdnsChanged)
+    Q_PROPERTY(bool tailscaleEnabled MEMBER tailscaleEnabled NOTIFY tailscaleEnabledChanged)
+    Q_PROPERTY(QString tailscaleAuthKey MEMBER tailscaleAuthKey NOTIFY tailscaleAuthKeyChanged)
     Q_PROPERTY(bool quitAppAfter MEMBER quitAppAfter NOTIFY quitAppAfterChanged)
     Q_PROPERTY(bool absoluteMouseMode MEMBER absoluteMouseMode NOTIFY absoluteMouseModeChanged)
     Q_PROPERTY(bool absoluteTouchMode MEMBER absoluteTouchMode NOTIFY absoluteTouchModeChanged)
@@ -171,6 +173,8 @@ public:
     bool playAudioOnHost;
     bool multiController;
     bool enableMdns;
+    bool tailscaleEnabled;
+    QString tailscaleAuthKey;
     bool quitAppAfter;
     bool absoluteMouseMode;
     bool absoluteTouchMode;
@@ -211,6 +215,8 @@ signals:
     void multiControllerChanged();
     void unsupportedFpsChanged();
     void enableMdnsChanged();
+    void tailscaleEnabledChanged();
+    void tailscaleAuthKeyChanged();
     void quitAppAfterChanged();
     void absoluteMouseModeChanged();
     void absoluteTouchModeChanged();

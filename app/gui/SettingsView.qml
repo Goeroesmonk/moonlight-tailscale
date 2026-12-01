@@ -1783,6 +1783,35 @@ Flickable {
                 }
 
                 CheckBox {
+                    id: tailscaleEnabled
+                    width: parent.width
+                    text: qsTr("Connect through built-in Tailscale (no admin rights needed)")
+                    font.pointSize: 12
+                    checked: StreamingPreferences.tailscaleEnabled
+                    onCheckedChanged: {
+                        StreamingPreferences.tailscaleEnabled = checked
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 8000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Hosts added by their Tailscale address (100.x.y.z or *.ts.net) are reached through an embedded Tailscale node. Requires tsbridge next to Moonlight. Only one tailnet host can be used at a time.")
+                }
+
+                TextField {
+                    id: tailscaleAuthKey
+                    width: parent.width
+                    visible: tailscaleEnabled.checked
+                    placeholderText: qsTr("Tailscale auth key (optional, otherwise a login page opens)")
+                    echoMode: TextInput.Password
+                    font.pointSize: 12
+                    text: StreamingPreferences.tailscaleAuthKey
+                    onTextChanged: {
+                        StreamingPreferences.tailscaleAuthKey = text
+                    }
+                }
+
+                CheckBox {
                     id: detectNetworkBlocking
                     width: parent.width
                     text: qsTr("Automatically detect blocked connections (Recommended)")
