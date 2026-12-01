@@ -84,18 +84,18 @@ powershell -ExecutionPolicy Bypass -File .\setup-deps.ps1
 ```
 Then, in an **x64 Native Tools Command Prompt for VS**:
 ```bat
-set PATH=C:\Qt.8.3\msvc2022_64in;%PATH%
+set PATH=C:\Qt\6.8.3\msvc2022_64\bin;%PATH%
 cd C:\mq
 qmake moonlight-qt.pro
 nmake release
 cd tsbridge
-go build -ldflags "-s -w" -o ..ppelease	sbridge.exe .
+go build -ldflags "-s -w" -o ..\app\release\tsbridge.exe .
 cd ..
-C:\Qt.8.3\msvc2022_64in\windeployqt.exe --qmldir app\gui appelease\Moonlight.exe
+windeployqt.exe --qmldir app\gui app\release\Moonlight.exe
 ```
-The result is in `appelease\`. Run `Moonlight.exe` from there.
+The result is in `app\release\`. Run `Moonlight.exe` from there.
 
-For an installer, use `scriptsuild-arch.bat release` and `scripts\generate-bundle.bat` from a Qt command prompt with 7-Zip on `%PATH%`.
+For an installer, use `scripts\build-arch.bat release` and `scripts\generate-bundle.bat` from a Qt command prompt with 7-Zip on `%PATH%`.
 
 ## Contribute
 1. Fork us
