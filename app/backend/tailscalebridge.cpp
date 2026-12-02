@@ -9,6 +9,7 @@
 #include <QUrl>
 #include <QDeadlineTimer>
 #include <QDebug>
+#include <QFile>
 
 TailscaleBridge* TailscaleBridge::instance()
 {
@@ -36,9 +37,39 @@ bool TailscaleBridge::isTailnetAddress(const QString& addr)
     return !addr.contains('.') && !addr.contains(':');
 }
 
+bool TailscaleBridge::useWireGuard()
+{
+    return QSettings().value("tailscale/mode", "tailscale").toString() == "wireguard";
+}
+
+// True if addr is an IP inside a non-default AllowedIPs range of the WireGuard config.
+bool TailscaleBridge::isWireGuardAddress(const QString& addr)
+{
+    QHostAddress a(addr);
+    if (a.isNull()) {
+        return false;
+    }
+    QFile f(QSettings().value("tailscale/wgconf").toString());
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return false;
+    }
+    while (!f.atEnd()) {
+        QString line = QString::fromUtf8(f.readLine()).section('#', 0, 0).trimmed();
+        if (!line.startsWith("allowedips", Qt::CaseInsensitive)) continue;
+        for (const QString& part : line.section('=', 1).split(',')) {
+            QPair<QHostAddress, int> net = QHostAddress::parseSubnet(part.trimmed());
+            if (net.second > 0 && a.isInSubnet(net)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 QString TailscaleBridge::mapAddress(const QString& addr, uint16_t httpPort)
 {
-    if (!isEnabled() || !isTailnetAddress(addr)) {
+    bool wg = useWireGuard();
+    if (!isEnabled() || !(wg ? isWireGuardAddress(addr) : isTailnetAddress(addr))) {
         qInfo() << "Tailscale: not mapping" << addr << "(enabled:" << isEnabled()
                 << ", tailnet address:" << isTailnetAddress(addr) << ")";
         return addr;
@@ -68,7 +99,11 @@ bool TailscaleBridge::ensureStarted(const QString& peer, uint16_t httpPort)
     }
     m_Proc->setProcessEnvironment(env);
     qInfo() << "Tailscale: starting" << exe << "for peer" << peer << "state dir" << stateDir;
-    m_Proc->start(exe, {"-statedir", stateDir, "-peer", peer, "-baseport", QString::number(httpPort)});
+    QStringList args = {"-statedir", stateDir, "-peer", peer, "-baseport", QString::number(httpPort)};
+    if (useWireGuard()) {
+        args << "-wgconf" << QSettings().value("tailscale/wgconf").toString();
+    }
+    m_Proc->start(exe, args);
     if (!m_Proc->waitForStarted(5000)) {
         qWarning() << "Tailscale: failed to start" << exe << "-" << m_Proc->errorString()
                    << "(is tsbridge.exe next to Moonlight.exe?)";

@@ -131,6 +131,8 @@ public:
     Q_PROPERTY(bool enableMdns MEMBER enableMdns NOTIFY enableMdnsChanged)
     Q_PROPERTY(bool tailscaleEnabled MEMBER tailscaleEnabled NOTIFY tailscaleEnabledChanged)
     Q_PROPERTY(QString tailscaleAuthKey MEMBER tailscaleAuthKey NOTIFY tailscaleAuthKeyChanged)
+    Q_PROPERTY(QString vpnMode MEMBER vpnMode NOTIFY vpnModeChanged)
+    Q_PROPERTY(QString wireguardConfig MEMBER wireguardConfig NOTIFY wireguardConfigChanged)
     Q_PROPERTY(bool quitAppAfter MEMBER quitAppAfter NOTIFY quitAppAfterChanged)
     Q_PROPERTY(bool absoluteMouseMode MEMBER absoluteMouseMode NOTIFY absoluteMouseModeChanged)
     Q_PROPERTY(bool absoluteTouchMode MEMBER absoluteTouchMode NOTIFY absoluteTouchModeChanged)
@@ -175,6 +177,8 @@ public:
     bool enableMdns;
     bool tailscaleEnabled;
     QString tailscaleAuthKey;
+    QString vpnMode;
+    QString wireguardConfig;
     bool quitAppAfter;
     bool absoluteMouseMode;
     bool absoluteTouchMode;
@@ -217,6 +221,8 @@ signals:
     void enableMdnsChanged();
     void tailscaleEnabledChanged();
     void tailscaleAuthKeyChanged();
+    void vpnModeChanged();
+    void wireguardConfigChanged();
     void quitAppAfterChanged();
     void absoluteMouseModeChanged();
     void absoluteTouchModeChanged();

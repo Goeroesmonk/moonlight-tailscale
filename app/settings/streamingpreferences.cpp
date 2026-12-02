@@ -31,6 +31,8 @@
 #define SER_MDNS "mdns"
 #define SER_TS_ENABLED "tailscale/enabled"
 #define SER_TS_AUTHKEY "tailscale/authkey"
+#define SER_TS_MODE "tailscale/mode"
+#define SER_WG_CONF "tailscale/wgconf"
 #define SER_QUITAPPAFTER "quitAppAfter"
 #define SER_ABSMOUSEMODE "mouseacceleration"
 #define SER_ABSTOUCHMODE "abstouchmode"
@@ -134,6 +136,8 @@ void StreamingPreferences::reload()
     enableMdns = settings.value(SER_MDNS, true).toBool();
     tailscaleEnabled = settings.value(SER_TS_ENABLED, false).toBool();
     tailscaleAuthKey = settings.value(SER_TS_AUTHKEY, "").toString();
+    vpnMode = settings.value(SER_TS_MODE, "tailscale").toString();
+    wireguardConfig = settings.value(SER_WG_CONF, "").toString();
     quitAppAfter = settings.value(SER_QUITAPPAFTER, false).toBool();
     absoluteMouseMode = settings.value(SER_ABSMOUSEMODE, false).toBool();
     absoluteTouchMode = settings.value(SER_ABSTOUCHMODE, true).toBool();
@@ -330,6 +334,8 @@ void StreamingPreferences::save()
     settings.setValue(SER_MDNS, enableMdns);
     settings.setValue(SER_TS_ENABLED, tailscaleEnabled);
     settings.setValue(SER_TS_AUTHKEY, tailscaleAuthKey);
+    settings.setValue(SER_TS_MODE, vpnMode);
+    settings.setValue(SER_WG_CONF, wireguardConfig);
     settings.setValue(SER_QUITAPPAFTER, quitAppAfter);
     settings.setValue(SER_ABSMOUSEMODE, absoluteMouseMode);
     settings.setValue(SER_ABSTOUCHMODE, absoluteTouchMode);

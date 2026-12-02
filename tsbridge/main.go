@@ -21,38 +21,52 @@ func main() {
 	stateDir := flag.String("statedir", "", "state directory")
 	hostname := flag.String("hostname", "moonlight-qt", "tailnet hostname")
 	peer := flag.String("peer", "", "tailnet peer IP or MagicDNS name")
+	wgconf := flag.String("wgconf", "", "WireGuard .conf file (use plain WireGuard instead of Tailscale)")
 	base := flag.Int("baseport", 47989, "host HTTP base port")
 	flag.Parse()
-	if *peer == "" || *stateDir == "" {
-		fmt.Fprintln(os.Stderr, "usage: tsbridge -statedir D -peer HOST [-baseport 47989]")
+	if *peer == "" || (*stateDir == "" && *wgconf == "") {
+		fmt.Fprintln(os.Stderr, "usage: tsbridge (-statedir D | -wgconf FILE) -peer HOST [-baseport 47989]")
 		os.Exit(2)
 	}
-	s := &tsnet.Server{Dir: *stateDir, Hostname: *hostname, AuthKey: os.Getenv("TS_AUTHKEY"),
-		UserLogf: func(f string, a ...any) { say("LOG "+f, a...) }}
-	defer s.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	if _, err := s.Up(ctx); err != nil {
-		say("ERROR %v", err)
-		os.Exit(1)
+	var dial dialer
+	if *wgconf != "" {
+		d, closeFn, err := startWireGuard(*wgconf)
+		if err != nil {
+			say("ERROR wireguard: %v", err)
+			os.Exit(1)
+		}
+		defer closeFn()
+		dial = d
+		say("LOG WireGuard tunnel up")
+	} else {
+		s := &tsnet.Server{Dir: *stateDir, Hostname: *hostname, AuthKey: os.Getenv("TS_AUTHKEY"),
+			UserLogf: func(f string, a ...any) { say("LOG "+f, a...) }}
+		defer s.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		if _, err := s.Up(ctx); err != nil {
+			say("ERROR %v", err)
+			os.Exit(1)
+		}
+		cancel()
+		dial = s.Dial
 	}
-	cancel()
 
 	// Port layout relative to HTTP port (default 47989): https -5, video +9,
 	// control +10, audio +11, mic +13, rtsp 48010 (= base+21).
 	tcp := []int{*base - 5, *base, *base + 21}
 	udp := []int{*base + 9, *base + 10, *base + 11, *base + 13}
 	for _, p := range tcp {
-		go forwardTCP(s, *peer, p)
+		go forwardTCP(dial, *peer, p)
 	}
 	for _, p := range udp {
-		go forwardUDP(s, *peer, p)
+		go forwardUDP(dial, *peer, p)
 	}
 	time.Sleep(300 * time.Millisecond)
 	say("READY")
 	io.Copy(io.Discard, os.Stdin) // exit when parent closes stdin
 }
 
-func forwardTCP(s *tsnet.Server, peer string, port int) {
+func forwardTCP(dial dialer, peer string, port int) {
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		say("ERROR listen tcp %d: %v", port, err)
@@ -65,7 +79,7 @@ func forwardTCP(s *tsnet.Server, peer string, port int) {
 		}
 		go func() {
 			defer c.Close()
-			r, err := s.Dial(context.Background(), "tcp", fmt.Sprintf("%s:%d", peer, port))
+			r, err := dial(context.Background(), "tcp", fmt.Sprintf("%s:%d", peer, port))
 			if err != nil {
 				return
 			}
@@ -76,7 +90,7 @@ func forwardTCP(s *tsnet.Server, peer string, port int) {
 	}
 }
 
-func forwardUDP(s *tsnet.Server, peer string, port int) {
+func forwardUDP(dial dialer, peer string, port int) {
 	pc, err := net.ListenPacket("udp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		say("ERROR listen udp %d: %v", port, err)
@@ -93,7 +107,7 @@ func forwardUDP(s *tsnet.Server, peer string, port int) {
 		mu.Lock()
 		rc := conns[src.String()]
 		if rc == nil {
-			rc, err = s.Dial(context.Background(), "udp", fmt.Sprintf("%s:%d", peer, port))
+			rc, err = dial(context.Background(), "udp", fmt.Sprintf("%s:%d", peer, port))
 			if err != nil {
 				mu.Unlock()
 				continue

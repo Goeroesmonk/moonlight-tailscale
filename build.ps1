@@ -12,7 +12,7 @@
 #>
 param(
     [string]$QtVersion = "6.8.3",
-    [string]$QtRoot = "C:\Qt",
+    [string]$QtRoot = "$env:LOCALAPPDATA\Qt",
     [switch]$Debug
 )
 
@@ -29,8 +29,25 @@ function Refresh-Path {
 }
 function Winget-Install($id, $extra = @()) {
     if (-not (Have winget)) { throw "winget not found. Install 'App Installer' from the Microsoft Store." }
-    winget install --id $id -e --accept-source-agreements --accept-package-agreements @extra
+    # --scope user: installs into your profile, no admin rights needed
+    winget install --id $id -e --scope user --accept-source-agreements --accept-package-agreements @extra
     Refresh-Path
+}
+$IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+# Portable Go (zip extracted into your profile) - no installer, no admin
+function Install-GoPortable {
+    $dest = Join-Path $env:LOCALAPPDATA "moonlight-build\go"
+    if (-not (Test-Path "$dest\goin\go.exe")) {
+        $rel = (Invoke-RestMethod "https://go.dev/dl/?mode=json")[0].version
+        $zip = Join-Path $env:TEMP "$rel.windows-amd64.zip"
+        Invoke-WebRequest "https://go.dev/dl/$rel.windows-amd64.zip" -OutFile $zip
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        Expand-Archive $zip -DestinationPath $dest -Force
+        Remove-Item $zip
+    }
+    $env:Path = "$dest\goin;$env:Path"
 }
 
 if ($Repo.Length -gt 40) {
@@ -40,13 +57,24 @@ if ($Repo.Length -gt 40) {
 # --- Tools -------------------------------------------------------------------
 Step "Checking tools"
 if (-not (Have git))    { Winget-Install "Git.Git" }
-if (-not (Have go))     { Winget-Install "GoLang.Go" }
+if (-not (Have go))     { Install-GoPortable }
 if (-not (Have python)) { Winget-Install "Python.Python.3.12" }
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vsPath = $null
 if (Test-Path $vswhere) {
     $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+}
+if (-not $vsPath -and -not $IsAdmin) {
+    throw @"
+The Microsoft C++ compiler (MSVC) is not installed, and Microsoft only ships it as an
+installer that needs admin rights - there is no way around that for Visual Studio.
+Do ONE of these:
+  * Ask an administrator to install "Visual Studio Build Tools" with the
+    "Desktop development with C++" workload, once. Everything else in this script
+    (Go, Qt, Python, the build itself) then runs without admin.
+  * Or build on a PC that already has it, and copy the resulting dist folder here.
+"@
 }
 if (-not $vsPath) {
     Step "Installing Visual Studio 2022 Community with C++ tools (large download)"

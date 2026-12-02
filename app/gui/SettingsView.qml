@@ -1785,7 +1785,7 @@ Flickable {
                 CheckBox {
                     id: tailscaleEnabled
                     width: parent.width
-                    text: qsTr("Connect through built-in Tailscale (no admin rights needed)")
+                    text: qsTr("Connect through built-in VPN: Tailscale or WireGuard (no admin rights needed)")
                     font.pointSize: 12
                     checked: StreamingPreferences.tailscaleEnabled
                     onCheckedChanged: {
@@ -1798,10 +1798,34 @@ Flickable {
                     ToolTip.text: qsTr("Hosts added by their Tailscale address (100.x.y.z or *.ts.net) are reached through an embedded Tailscale node. Requires tsbridge next to Moonlight. Only one tailnet host can be used at a time.")
                 }
 
+                ComboBox {
+                    id: vpnMode
+                    width: parent.width
+                    visible: tailscaleEnabled.checked
+                    font.pointSize: 12
+                    model: [qsTr("Tailscale"), qsTr("WireGuard (.conf file)")]
+                    currentIndex: StreamingPreferences.vpnMode === "wireguard" ? 1 : 0
+                    onActivated: {
+                        StreamingPreferences.vpnMode = currentIndex === 1 ? "wireguard" : "tailscale"
+                    }
+                }
+
+                TextField {
+                    id: wireguardConfig
+                    width: parent.width
+                    visible: tailscaleEnabled.checked && vpnMode.currentIndex === 1
+                    placeholderText: qsTr("Full path to your WireGuard .conf file")
+                    font.pointSize: 12
+                    text: StreamingPreferences.wireguardConfig
+                    onTextChanged: {
+                        StreamingPreferences.wireguardConfig = text
+                    }
+                }
+
                 TextField {
                     id: tailscaleAuthKey
                     width: parent.width
-                    visible: tailscaleEnabled.checked
+                    visible: tailscaleEnabled.checked && vpnMode.currentIndex === 0
                     placeholderText: qsTr("Tailscale auth key (optional, otherwise a login page opens)")
                     echoMode: TextInput.Password
                     font.pointSize: 12

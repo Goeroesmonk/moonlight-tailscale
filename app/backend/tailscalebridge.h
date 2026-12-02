@@ -19,6 +19,8 @@ public:
     QString mapAddress(const QString& addr, uint16_t httpPort);
 
     static bool isTailnetAddress(const QString& addr);
+    static bool isWireGuardAddress(const QString& addr);
+    static bool useWireGuard();
     bool isEnabled() const;
     void stop();
 
