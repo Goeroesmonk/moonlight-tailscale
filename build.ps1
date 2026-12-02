@@ -39,7 +39,7 @@ $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 # Portable Go (zip extracted into your profile) - no installer, no admin
 function Install-GoPortable {
     $dest = Join-Path $env:LOCALAPPDATA "moonlight-build\go"
-    if (-not (Test-Path "$dest\goin\go.exe")) {
+    if (-not (Test-Path "$dest\gobin\go.exe")) {
         $rel = (Invoke-RestMethod "https://go.dev/dl/?mode=json")[0].version
         $zip = Join-Path $env:TEMP "$rel.windows-amd64.zip"
         Invoke-WebRequest "https://go.dev/dl/$rel.windows-amd64.zip" -OutFile $zip
@@ -47,7 +47,7 @@ function Install-GoPortable {
         Expand-Archive $zip -DestinationPath $dest -Force
         Remove-Item $zip
     }
-    $env:Path = "$dest\goin;$env:Path"
+    $env:Path = "$dest\gobin;$env:Path"
 }
 
 if ($Repo.Length -gt 40) {
