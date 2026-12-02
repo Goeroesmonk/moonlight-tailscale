@@ -8,6 +8,7 @@
 #include <QStandardPaths>
 #include <QUrl>
 #include <QDeadlineTimer>
+#include <QDebug>
 
 TailscaleBridge* TailscaleBridge::instance()
 {
@@ -34,6 +35,8 @@ bool TailscaleBridge::isTailnetAddress(const QString& addr)
 QString TailscaleBridge::mapAddress(const QString& addr, uint16_t httpPort)
 {
     if (!isEnabled() || !isTailnetAddress(addr)) {
+        qInfo() << "Tailscale: not mapping" << addr << "(enabled:" << isEnabled()
+                << ", tailnet address:" << isTailnetAddress(addr) << ")";
         return addr;
     }
     return ensureStarted(addr, httpPort) ? QStringLiteral("127.0.0.1") : addr;
@@ -60,8 +63,11 @@ bool TailscaleBridge::ensureStarted(const QString& peer, uint16_t httpPort)
         env.insert("TS_AUTHKEY", key);
     }
     m_Proc->setProcessEnvironment(env);
+    qInfo() << "Tailscale: starting" << exe << "for peer" << peer << "state dir" << stateDir;
     m_Proc->start(exe, {"-statedir", stateDir, "-peer", peer, "-baseport", QString::number(httpPort)});
     if (!m_Proc->waitForStarted(5000)) {
+        qWarning() << "Tailscale: failed to start" << exe << "-" << m_Proc->errorString()
+                   << "(is tsbridge.exe next to Moonlight.exe?)";
         delete m_Proc; m_Proc = nullptr;
         return false;
     }
@@ -72,7 +78,11 @@ bool TailscaleBridge::ensureStarted(const QString& peer, uint16_t httpPort)
     bool openedUrl = false;
     while (!deadline.hasExpired()) {
         m_Proc->waitForReadyRead(500);
-        buf += m_Proc->readAll();
+        QByteArray chunk = m_Proc->readAll();
+        if (!chunk.isEmpty()) {
+            qInfo().noquote() << "Tailscale:" << QString::fromUtf8(chunk).trimmed();
+        }
+        buf += chunk;
         if (!openedUrl) {
             int i = buf.indexOf("https://login.tailscale.com/");
             if (i >= 0) {
@@ -84,10 +94,13 @@ bool TailscaleBridge::ensureStarted(const QString& peer, uint16_t httpPort)
         }
         if (buf.contains("READY")) {
             m_Peer = peer; m_Port = httpPort;
+            qInfo() << "Tailscale: bridge ready, using 127.0.0.1 for" << peer;
             return true;
         }
         if (m_Proc->state() != QProcess::Running) break;
     }
+    qWarning() << "Tailscale: bridge did not become ready (timed out or exited); output was:"
+               << QString::fromUtf8(buf).trimmed();
     delete m_Proc; m_Proc = nullptr;
     return false;
 }
