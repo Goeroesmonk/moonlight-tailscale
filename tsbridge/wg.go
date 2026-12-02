@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.zx2c4.com/wireguard/conn"
 	"golang.zx2c4.com/wireguard/device"
@@ -134,7 +135,11 @@ func startWireGuard(path string) (dialer, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	dev := device.NewDevice(tun, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "wg: "))
+	logger := &device.Logger{
+		Verbosef: func(f string, a ...any) { say("WG "+f, a...) },
+		Errorf:   func(f string, a ...any) { say("WG ERROR "+f, a...) },
+	}
+	dev := device.NewDevice(tun, conn.NewDefaultBind(), logger)
 	if err := dev.IpcSet(uapi.String()); err != nil {
 		dev.Close()
 		return nil, nil, err
@@ -143,5 +148,24 @@ func startWireGuard(path string) (dialer, func(), error) {
 		dev.Close()
 		return nil, nil, err
 	}
+	go watchHandshake(dev)
 	return tnet.DialContext, dev.Close, nil
+}
+
+// watchHandshake reports whether the tunnel actually completed a handshake.
+func watchHandshake(dev *device.Device) {
+	for i := 0; i < 60; i++ {
+		time.Sleep(time.Second)
+		st, err := dev.IpcGet()
+		if err != nil {
+			continue
+		}
+		for _, l := range strings.Split(st, "\n") {
+			if strings.HasPrefix(l, "last_handshake_time_sec=") && strings.TrimPrefix(l, "last_handshake_time_sec=") != "0" {
+				say("LOG WireGuard handshake OK after %ds", i+1)
+				return
+			}
+		}
+	}
+	say("LOG WireGuard NO handshake after 60s: endpoint unreachable (UDP port blocked?), wrong keys, or server not answering")
 }
