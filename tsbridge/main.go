@@ -79,7 +79,9 @@ func forwardTCP(dial dialer, peer string, port int) {
 		}
 		go func() {
 			defer c.Close()
-			r, err := dial(context.Background(), "tcp", fmt.Sprintf("%s:%d", peer, port))
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			r, err := dial(ctx, "tcp", fmt.Sprintf("%s:%d", peer, port))
+			cancel()
 			if err != nil {
 				say("LOG tcp dial %s:%d failed: %v", peer, port, err)
 				return
