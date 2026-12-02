@@ -18,7 +18,7 @@ This fork can reach hosts over your tailnet **without admin rights**. It embeds 
 
 1. Build `tsbridge.exe` (see below) and put it next to `Moonlight.exe`.
 2. In Moonlight, open **Settings** and tick **Connect through built-in Tailscale**. Optionally paste a Tailscale auth key; if you leave it blank, a login page opens in your browser on first use.
-3. Add your PC by its Tailscale address (`100.x.y.z` or `name.tailnet.ts.net`).
+3. Add your PC by its Tailscale address (`100.x.y.z`, the short name like `hd-pc-thomas`, or `name.tailnet.ts.net`).
 
 Limitations: one tailnet host at a time (ports are forwarded 1:1 on loopback), and a local Sunshine/GFE on the same ports will conflict. This fork targets **Windows only**; macOS, Linux and Steam Link code has been removed.
 

@@ -28,8 +28,12 @@ bool TailscaleBridge::isTailnetAddress(const QString& addr)
         return true;
     }
     QHostAddress a(addr);
-    return !a.isNull() && a.protocol() == QAbstractSocket::IPv4Protocol &&
-           a.isInSubnet(QHostAddress("100.64.0.0"), 10);
+    if (!a.isNull()) {
+        return a.protocol() == QAbstractSocket::IPv4Protocol &&
+               a.isInSubnet(QHostAddress("100.64.0.0"), 10);
+    }
+    // Bare MagicDNS short name such as "hd-pc-thomas" (no dots, not an IP literal)
+    return !addr.contains('.') && !addr.contains(':');
 }
 
 QString TailscaleBridge::mapAddress(const QString& addr, uint16_t httpPort)
